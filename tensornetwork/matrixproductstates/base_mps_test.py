@@ -15,6 +15,8 @@
 from __future__ import absolute_import
 from __future__ import division
 from __future__ import print_function
+import gc
+import weakref
 import pytest
 import numpy as np
 import tensornetwork as tn
@@ -712,3 +714,30 @@ def test_apply_one_site_gate_invalid_site_raises_error(backend):
         mps.apply_one_site_gate(gate=gate, site=-1)
     with pytest.raises(ValueError):
         mps.apply_one_site_gate(gate=gate, site=6)
+
+
+def test_base_mps_no_closure_reference_cycle(backend):
+    D, d, N = 4, 2, 4
+    tensors = (
+        [np.random.randn(1, d, D)]
+        + [np.random.randn(D, d, D) for _ in range(N - 2)]
+        + [np.random.randn(D, d, 1)]
+    )
+    gate = np.eye(d * d).reshape((d, d, d, d))
+
+    def build_and_exercise():
+        mps = BaseMPS(tensors, center_position=0, backend=backend)
+        mps.position(N - 1)
+        mps.position(0)
+        mps.apply_two_site_gate(gate, 0, 1)
+        return weakref.ref(mps)
+
+    gc.collect()
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        mps_ref = build_and_exercise()
+        assert mps_ref() is None
+    finally:
+        if was_enabled:
+            gc.enable()

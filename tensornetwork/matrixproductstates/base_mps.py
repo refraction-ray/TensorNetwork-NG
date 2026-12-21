@@ -101,14 +101,18 @@ class BaseMPS:
         self.connector_matrix = connector_matrix
         self.center_position = center_position
 
+        # Capture the backend locally instead of `self` so the jitted closures
+        # stored on the instance do not create a `self -> closure -> self` cycle.
+        backend_obj = self.backend
+
         ########################################################################
         ##########       define functions for jitted operations       ##########
         ########################################################################
-        @partial(jit, backend=self.backend, static_argnums=(1, 2, 3))
+        @partial(jit, backend=backend_obj, static_argnums=(1, 2, 3))
         def svd(
             tensor, pivot_axis=2, max_singular_values=None, max_truncation_error=None
         ):
-            return self.backend.svd(
+            return backend_obj.svd(
                 tensor=tensor,
                 pivot_axis=pivot_axis,
                 max_singular_values=max_singular_values,
@@ -118,19 +122,19 @@ class BaseMPS:
 
         self.svd = svd
 
-        @partial(jit, backend=self.backend)
+        @partial(jit, backend=backend_obj)
         def qr(tensor):
-            return self.backend.qr(tensor, 2)
+            return backend_obj.qr(tensor, 2)
 
         self.qr = qr
 
-        @partial(jit, backend=self.backend)
+        @partial(jit, backend=backend_obj)
         def rq(tensor):
-            return self.backend.rq(tensor, 1)
+            return backend_obj.rq(tensor, 1)
 
         self.rq = rq
 
-        self.norm = self.backend.jit(self.backend.norm)
+        self.norm = backend_obj.jit(backend_obj.norm)
         ########################################################################
         ########################################################################
         ########################################################################
